@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta http-equiv="x-dns-prefetch-control" content="off">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vale Studio — SOM Analysis</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --black: #0a0a0a; --white: #ffffff; --gray-50: #f8f8f8; --gray-100: #f0f0f0;
+    --gray-200: #e0e0e0; --gray-400: #a0a0a0; --gray-600: #666666; --gray-800: #333333;
+    --accent: #c9a96e; --accent-light: #f5eddc; --accent-dark: #9a7a47;
+    --green: #2d6a4f; --green-light: #d8f3dc; --red: #c1121f; --red-light: #ffe5e5;
+    --blue: #1d3557; --blue-light: #e0eaf5; --yellow: #e9c46a; --yellow-light: #fdf6e3;
+    --purple: #6d28d9; --purple-light: #ede9fe;
+  }
+  body { font-family: 'Inter', sans-serif; background: var(--gray-50); color: var(--black); font-size: 14px; line-height: 1.6; padding-top: 52px; }
+
+  /* EDITOR UI */
+  .edit-toolbar { position: fixed; top: 0; left: 0; right: 0; z-index: 9999; background: #12121f; color: white; padding: 0 16px; display: flex; align-items: center; gap: 10px; height: 52px; font-family: 'Inter', sans-serif; font-size: 12px; box-shadow: 0 2px 20px rgba(0,0,0,0.5); border-bottom: 1px solid rgba(201,169,110,0.3); }
+  .tb-brand { font-weight: 800; color: var(--accent); font-size: 13px; white-space: nowrap; }
+  .tb-divider { width: 1px; height: 24px; background: rgba(255,255,255,0.12); flex-shrink: 0; }
+  .tb-hint { color: rgba(255,255,255,0.4); font-size: 11px; white-space: nowrap; }
+  .tb-spacer { flex: 1; }
+  .tb-btn { background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15); color: white; padding: 6px 14px; border-radius: 7px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: 'Inter', sans-serif; white-space: nowrap; transition: background 0.15s; }
+  .tb-btn:hover { background: rgba(255,255,255,0.15); }
+  .tb-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .tb-btn.save { background: var(--accent); border-color: var(--accent-dark); color: #12121f; font-weight: 700; }
+  .tb-btn.save:hover { background: var(--accent-dark); color: white; }
+  [contenteditable]:hover:not(:focus) { outline: 1.5px dashed rgba(201,169,110,0.55); border-radius: 3px; cursor: text; }
+  [contenteditable]:focus { outline: 2px solid var(--accent); border-radius: 3px; background: rgba(201,169,110,0.06); }
+  .cd { position: relative !important; }
+  .del-btn { display: none; position: absolute; top: 7px; right: 7px; z-index: 500; width: 24px; height: 24px; background: #e63946; color: white; border: 2px solid white; border-radius: 50%; font-size: 14px; font-weight: 900; cursor: pointer; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.3); padding: 0; font-family: 'Inter', sans-serif; line-height: 1; transition: background 0.15s, transform 0.15s; }
+  .cd:hover > .del-btn { display: flex; }
+  .del-btn:hover { background: #b00020 !important; transform: scale(1.15); }
+  .cd:hover { outline: 2px dashed rgba(230,57,70,0.35) !important; border-radius: inherit; }
+  .cd:hover .cd:not(:hover) { outline: none !important; }
+  #undoToast { display: none; position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: #1a1a2e; color: white; padding: 12px 18px; border-radius: 10px; font-size: 13px; font-weight: 600; z-index: 9999; gap: 12px; align-items: center; box-shadow: 0 4px 24px rgba(0,0,0,0.4); white-space: nowrap; border: 1px solid rgba(201,169,110,0.3); }
+  #undoToast.show { display: flex; }
+  .undo-action { background: var(--accent); color: #12121f; border: none; padding: 4px 12px; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: 'Inter', sans-serif; }
+
+  /* BASE */
+  .header { background: var(--black); color: var(--white); padding: 48px 24px 36px; text-align: center; position: relative; overflow: hidden; }
+  .header::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 30% 50%, rgba(201,169,110,0.15) 0%, transparent 60%), radial-gradient(ellipse at 70% 50%, rgba(201,169,110,0.08) 0%, transparent 60%); pointer-events: none; }
+  .header-content { position: relative; z-index: 1; max-width: 800px; margin: 0 auto; }
+  .header-tag { display: inline-block; border: 1px solid var(--accent); color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; padding: 4px 14px; border-radius: 20px; margin-bottom: 16px; }
+  .header h1 { font-size: clamp(26px, 5vw, 42px); font-weight: 800; letter-spacing: -1px; line-height: 1.15; margin-bottom: 12px; }
+  .header h1 span { color: var(--accent); }
+  .header p { color: rgba(255,255,255,0.55); font-size: 13px; max-width: 500px; margin: 0 auto; }
+  .header-meta { display: flex; justify-content: center; gap: 24px; margin-top: 28px; flex-wrap: wrap; }
+  .header-meta-item { text-align: center; padding: 12px 20px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; }
+  .header-meta-item .val { display: block; font-size: 22px; font-weight: 800; color: var(--accent); }
+  .header-meta-item .lbl { font-size: 11px; color: rgba(255,255,255,0.45); text-transform: uppercase; letter-spacing: 1px; }
+  .nav { background: var(--white); border-bottom: 1px solid var(--gray-200); position: sticky; top: 52px; z-index: 100; overflow-x: auto; }
+  .nav-inner { display: flex; max-width: 960px; margin: 0 auto; padding: 0 16px; }
+  .nav a { display: block; padding: 14px 16px; font-size: 12px; font-weight: 600; color: var(--gray-600); text-decoration: none; white-space: nowrap; border-bottom: 2px solid transparent; transition: all 0.2s; }
+  .nav a:hover { color: var(--black); border-bottom-color: var(--accent); }
+  .container { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+  .section { padding: 48px 0 32px; }
+  .section-header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1px solid var(--gray-200); }
+  .section-number { width: 36px; height: 36px; background: var(--black); color: var(--white); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 800; flex-shrink: 0; margin-top: 2px; }
+  .section-title { font-size: 20px; font-weight: 800; letter-spacing: -0.5px; }
+  .section-sub { font-size: 13px; color: var(--gray-600); margin-top: 4px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+  .card { background: var(--white); border: 1px solid var(--gray-200); border-radius: 14px; padding: 22px; }
+  .card-accent { border-top: 3px solid var(--accent); }
+  .card-green { border-top: 3px solid var(--green); }
+  .card-blue { border-top: 3px solid var(--blue); }
+  .card-icon { font-size: 24px; margin-bottom: 12px; }
+  .card h3 { font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+  .card p { font-size: 13px; color: var(--gray-600); line-height: 1.65; }
+  .question-box { background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 14px; padding: 20px 22px; margin-bottom: 28px; }
+  .question-box-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .question-box-header .badge { background: var(--green); color: white; font-size: 10px; font-weight: 700; letter-spacing: 1px; padding: 3px 10px; border-radius: 20px; text-transform: uppercase; }
+  .question-list { list-style: none; }
+  .question-list li { display: flex; gap: 10px; padding: 8px 0; border-bottom: 1px solid #bbf7d0; font-size: 13px; font-weight: 600; color: #166534; }
+  .question-list li:last-child { border-bottom: none; }
+  .question-list li::before { content: '?'; width: 20px; height: 20px; background: var(--green); color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800; flex-shrink: 0; margin-top: 1px; }
+  .insight { background: var(--yellow-light); border-left: 4px solid var(--yellow); border-radius: 0 10px 10px 0; padding: 14px 18px; margin: 16px 0; font-size: 13px; color: #78350f; }
+  .insight strong { font-weight: 700; display: block; margin-bottom: 4px; }
+  .insight-dark { background: var(--black); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; padding: 14px 18px; margin: 16px 0; font-size: 13px; color: rgba(255,255,255,0.8); }
+  .insight-dark strong { color: var(--accent); font-weight: 700; display: block; margin-bottom: 4px; }
+  .market-card { background: var(--white); border: 1px solid var(--gray-200); border-radius: 16px; overflow: hidden; margin-bottom: 16px; }
+  .market-card-header { padding: 18px 22px 14px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .market-card-header.priority-1 { background: #0a0a0a; color: white; }
+  .market-card-header.priority-2 { background: #1d3557; color: white; }
+  .market-card-header.priority-3 { background: #2d6a4f; color: white; }
+  .market-card-header.priority-5 { background: #666; color: white; }
+  .market-name { font-size: 17px; font-weight: 800; }
+  .market-role { font-size: 11px; opacity: 0.7; text-transform: uppercase; letter-spacing: 1px; margin-top: 3px; }
+  .market-badge { background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 6px 12px; text-align: center; flex-shrink: 0; }
+  .market-badge .rank { font-size: 22px; font-weight: 900; }
+  .market-badge .rank-label { font-size: 10px; opacity: 0.6; display: block; }
+  .market-body { padding: 18px 22px; }
+  .market-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .market-stat { background: var(--gray-50); border-radius: 10px; padding: 10px 14px; }
+  .market-stat .stat-label { font-size: 11px; color: var(--gray-400); text-transform: uppercase; letter-spacing: 0.5px; }
+  .market-stat .stat-val { font-size: 14px; font-weight: 700; color: var(--black); margin-top: 2px; }
+  .market-why { font-size: 13px; color: var(--gray-600); line-height: 1.7; margin-bottom: 14px; }
+  .market-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px; border: 1px solid; }
+  .tag-green { background: var(--green-light); color: var(--green); border-color: #86efac; }
+  .tag-red { background: var(--red-light); color: var(--red); border-color: #fca5a5; }
+  .tag-blue { background: var(--blue-light); color: var(--blue); border-color: #93c5fd; }
+  .tag-yellow { background: var(--yellow-light); color: #92400e; border-color: #fcd34d; }
+  .tag-purple { background: var(--purple-light); color: var(--purple); border-color: #c4b5fd; }
+  .budget-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .budget-label { width: 100px; font-size: 12px; font-weight: 600; flex-shrink: 0; }
+  .budget-bar-wrap { flex: 1; height: 28px; background: var(--gray-100); border-radius: 6px; overflow: hidden; }
+  .budget-bar { height: 100%; border-radius: 6px; display: flex; align-items: center; padding-left: 10px; font-size: 11px; font-weight: 700; color: white; white-space: nowrap; }
+  .bar-vn{background:#aaa;width:10%} .bar-sg{background:#9a7a47;width:18%}
+  .bar-au{background:#2d6a4f;width:40%} .bar-eu{background:#1d3557;width:65%} .bar-us{background:#0a0a0a;width:100%}
+  .budget-val { font-size: 11px; font-weight: 700; color: var(--gray-600); white-space: nowrap; }
+  .tz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+  .tz-card { border-radius: 12px; padding: 16px; border: 1px solid; }
+  .tz-ideal{background:#d8f3dc;border-color:#74c69d} .tz-good{background:#e0eaf5;border-color:#93c5fd} .tz-hard{background:#fff3cd;border-color:#fcd34d}
+  .tz-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .tz-label.ideal{color:var(--green)} .tz-label.good{color:var(--blue)} .tz-label.hard{color:#92400e}
+  .tz-market { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+  .tz-detail { font-size: 12px; color: var(--gray-600); }
+  .tz-overlap { display: inline-block; margin-top: 8px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; background: rgba(0,0,0,0.08); }
+  .calc-box { background: var(--black); color: white; border-radius: 16px; padding: 28px; margin: 20px 0; }
+  .calc-box h3 { font-size: 16px; font-weight: 800; color: var(--accent); margin-bottom: 20px; }
+  .calc-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; gap: 8px; }
+  .calc-row:last-child { border-bottom: none; }
+  .calc-name { font-size: 13px; color: rgba(255,255,255,0.6); }
+  .calc-val { font-size: 15px; font-weight: 700; }
+  .calc-val.green{color:#4ade80} .calc-val.accent{color:var(--accent);font-size:22px;font-weight:900}
+  .calc-formula { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 16px; margin: 16px 0; font-family: monospace; font-size: 13px; color: rgba(255,255,255,0.7); line-height: 2; }
+  .roadmap { position: relative; padding-left: 28px; }
+  .roadmap::before { content: ''; position: absolute; left: 8px; top: 8px; bottom: 8px; width: 2px; background: var(--gray-200); }
+  .roadmap-item { position: relative; margin-bottom: 24px; }
+  .roadmap-item::before { content: ''; position: absolute; left: -24px; top: 6px; width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 2px solid var(--white); box-shadow: 0 0 0 2px var(--accent); }
+  .roadmap-phase { font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--accent-dark); margin-bottom: 6px; }
+  .roadmap-title { font-size: 15px; font-weight: 800; margin-bottom: 8px; }
+  .roadmap-items { list-style: none; }
+  .roadmap-items li { font-size: 13px; color: var(--gray-600); padding: 4px 0; display: flex; gap: 8px; }
+  .roadmap-items li::before { content: '→'; color: var(--accent); font-weight: 700; flex-shrink: 0; }
+  .do-dont { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+  .do-box { background: var(--green-light); border: 1.5px solid #74c69d; border-radius: 12px; padding: 18px; }
+  .dont-box { background: var(--red-light); border: 1.5px solid #fca5a5; border-radius: 12px; padding: 18px; }
+  .do-box h4 { color: var(--green); font-size: 13px; font-weight: 800; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .dont-box h4 { color: var(--red); font-size: 13px; font-weight: 800; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px; }
+  .do-box li,.dont-box li { font-size: 12px; padding: 5px 0; border-bottom: 1px solid rgba(0,0,0,0.06); list-style: none; display: flex; gap: 8px; line-height: 1.5; }
+  .do-box li:last-child,.dont-box li:last-child { border-bottom: none; }
+  .do-box li::before{content:'✓';color:var(--green);font-weight:800;flex-shrink:0}
+  .dont-box li::before{content:'✗';color:var(--red);font-weight:800;flex-shrink:0}
+  .summary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .summary-table th { background: var(--black); color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 12px 16px; text-align: left; }
+  .summary-table td { padding: 12px 16px; border-bottom: 1px solid var(--gray-200); vertical-align: top; }
+  .summary-table tr:last-child td { border-bottom: none; }
+  .summary-table tr:nth-child(even) td { background: var(--gray-50); }
+  .rank-cell { width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 15px; color: white; }
+  .r1{background:#0a0a0a}.r2{background:#1d3557}.r3{background:#2d6a4f}.r4{background:#9a7a47}.r5{background:#aaa}
+  .footer { background: var(--black); color: rgba(255,255,255,0.4); text-align: center; padding: 28px 24px; font-size: 12px; margin-top: 48px; }
+
+  /* SERVICE TIER */
+  .tier-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0; border: 1px solid var(--gray-200); border-radius: 16px; overflow: hidden; }
+  .tier-card { background: white; padding: 22px; border-right: 1px solid var(--gray-200); display: flex; flex-direction: column; gap: 12px; position: relative; }
+  .tier-card:last-child { border-right: none; }
+  .tier-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .tier-icon { font-size: 24px; line-height: 1; }
+  .tier-badge { font-size: 10px; font-weight: 700; padding: 3px 10px; border-radius: 20px; letter-spacing: 0.5px; white-space: nowrap; }
+  .tier-starter{background:#f0f0f0;color:#666} .tier-growth{background:var(--blue-light);color:var(--blue)}
+  .tier-premium{background:var(--accent-light);color:var(--accent-dark)} .tier-enterprise{background:#0a0a0a;color:var(--accent)}
+  .tier-name { font-size: 14px; font-weight: 800; letter-spacing: -0.3px; }
+  .tier-desc { font-size: 12px; color: var(--gray-600); line-height: 1.6; }
+  .tier-price { font-size: 18px; font-weight: 900; letter-spacing: -0.5px; }
+  .tier-price span { font-size: 11px; font-weight: 500; color: var(--gray-400); }
+  .tier-divider { height: 1px; background: var(--gray-100); }
+  .tier-ai-block { background: linear-gradient(135deg,#0a0a0a 0%,#1a1a2e 100%); border-radius: 10px; padding: 12px 14px; }
+  .tier-ai-label { font-size: 10px; font-weight: 700; color: var(--accent); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px; display: flex; align-items: center; gap: 4px; }
+  .tier-ai-label::before{content:'⚡';font-size:11px}
+  .tier-ai-desc { font-size: 11px; color: rgba(255,255,255,0.7); line-height: 1.6; }
+  .tier-markets { display: flex; flex-wrap: wrap; gap: 5px; }
+  .tier-includes { list-style: none; }
+  .tier-includes li { font-size: 11px; color: var(--gray-600); padding: 4px 0; border-bottom: 1px solid var(--gray-100); display: flex; gap: 6px; line-height: 1.5; }
+  .tier-includes li:last-child { border-bottom: none; }
+  .tier-includes li::before{content:'✓';color:var(--green);font-weight:800;flex-shrink:0;font-size:10px;margin-top:1px}
+  .tier-card.tier-highlight { border-top: 3px solid var(--accent); }
+  .tier-card.tier-dark { background: #0a0a0a; }
+  .tier-card.tier-dark .tier-name{color:white} .tier-card.tier-dark .tier-desc{color:rgba(255,255,255,0.5)}
+  .tier-card.tier-dark .tier-price{color:var(--accent)}
+  .tier-card.tier-dark .tier-includes li{color:rgba(255,255,255,0.6);border-bottom-color:rgba(255,255,255,0.08)}
+  .tier-card.tier-dark .tier-ai-block{background:rgba(201,169,110,0.12);border:1px solid rgba(201,169,110,0.2)}
+  .tier-card.tier-dark .tier-divider{background:rgba(255,255,255,0.08)}
+  .ai-matrix { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ai-matrix th { background: #0a0a0a; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 12px 14px; text-align: left; }
+  .ai-matrix td { padding: 12px 14px; border-bottom: 1px solid var(--gray-200); vertical-align: middle; }
+  .ai-matrix tr:last-child td { border-bottom: none; }
+  .ai-matrix tr:nth-child(even) td { background: var(--gray-50); }
+  .ai-impact { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; }
+  .ai-high{background:#d1fae5;color:#065f46} .ai-med{background:var(--blue-light);color:var(--blue)}
+  .speed-bar { display: flex; align-items: center; gap: 8px; }
+  .speed-dots { display: flex; gap: 3px; }
+  .speed-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--gray-200); }
+  .speed-dot.on { background: var(--accent); }
+
+  /* ===== POSITIONING STRATEGY (NEW) ===== */
+  .decision-alert { background: #fff8f0; border: 1.5px solid #f97316; border-radius: 14px; padding: 18px 22px; margin-bottom: 32px; }
+  .decision-alert strong { display: block; color: #c2410c; font-weight: 800; font-size: 14px; margin-bottom: 6px; }
+  .decision-alert p { font-size: 13px; color: #7c2d12; line-height: 1.65; }
+  .pos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--gray-200); border-radius: 16px; overflow: hidden; }
+  .pos-card { background: white; padding: 26px 22px; border-right: 1px solid var(--gray-200); display: flex; flex-direction: column; gap: 16px; }
+  .pos-card:last-child { border-right: none; }
+  .pos-c-card { background: #0a0a0a; }
+  .pos-header { display: flex; align-items: flex-start; gap: 12px; }
+  .pos-letter { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 900; flex-shrink: 0; }
+  .pos-a .pos-letter{background:#f0f0f0;color:#888}
+  .pos-b .pos-letter{background:var(--blue-light);color:var(--blue)}
+  .pos-c-card .pos-letter{background:var(--accent);color:#0a0a0a}
+  .pos-name { font-size: 15px; font-weight: 800; letter-spacing: -0.4px; }
+  .pos-a .pos-name,.pos-b .pos-name{color:var(--black)}
+  .pos-c-card .pos-name{color:white}
+  .pos-rec-inline { display: inline-flex; align-items: center; gap: 5px; background: var(--accent); color: #0a0a0a; font-size: 10px; font-weight: 800; padding: 4px 12px; border-radius: 20px; letter-spacing: 1px; text-transform: uppercase; margin-top: 5px; }
+  .pos-verdict { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; display: inline-block; margin-top: 4px; }
+  .verdict-no{background:var(--red-light);color:var(--red);border:1px solid #fca5a5}
+  .verdict-maybe{background:var(--yellow-light);color:#92400e;border:1px solid #fcd34d}
+  .pos-quote { font-size: 13px; font-style: italic; line-height: 1.7; padding: 14px 16px; border-radius: 10px; border-left: 3px solid; }
+  .pos-a .pos-quote{background:#f8f8f8;border-left-color:#ddd;color:var(--gray-600)}
+  .pos-b .pos-quote{background:var(--blue-light);border-left-color:var(--blue);color:var(--blue)}
+  .pos-c-card .pos-quote{background:rgba(201,169,110,0.12);border-left-color:var(--accent);color:rgba(255,255,255,0.85)}
+  .pos-compete { font-size: 11px; color: var(--gray-400); margin-bottom: 6px; }
+  .pos-c-card .pos-compete{color:rgba(255,255,255,0.35)}
+  .pos-compete-tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 8px; }
+  .pos-a .pos-compete-tag{background:#f0f0f0;color:#555}
+  .pos-b .pos-compete-tag{background:var(--blue-light);color:var(--blue)}
+  .pos-c-card .pos-compete-tag{background:rgba(201,169,110,0.15);color:var(--accent)}
+  .pos-divider{height:1px}
+  .pos-a .pos-divider,.pos-b .pos-divider{background:var(--gray-100)}
+  .pos-c-card .pos-divider{background:rgba(255,255,255,0.08)}
+  .pos-rows { display: flex; flex-direction: column; gap: 8px; }
+  .pos-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; line-height: 1.55; }
+  .pos-row .badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px; white-space: nowrap; flex-shrink: 0; margin-top: 1px; }
+  .badge-pro{background:var(--green-light);color:var(--green)}
+  .badge-con{background:var(--red-light);color:var(--red)}
+  .pos-row .text{color:var(--gray-600)}
+  .pos-c-card .pos-row .text{color:rgba(255,255,255,0.6)}
+  .pos-moat-block { background: rgba(201,169,110,0.12); border: 1px solid rgba(201,169,110,0.25); border-radius: 10px; padding: 14px 16px; margin-top: auto; }
+  .pos-moat-label { font-size: 10px; font-weight: 700; color: var(--accent); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 7px; }
+  .pos-moat-text { font-size: 12px; color: rgba(255,255,255,0.75); line-height: 1.65; }
+  .pos-progression { background: white; border: 1px solid var(--gray-200); border-radius: 14px; padding: 24px; margin-top: 20px; }
+  .pos-progression h4 { font-size: 15px; font-weight: 800; margin-bottom: 18px; }
+  .prog-steps { display: flex; align-items: stretch; gap: 0; }
+  .prog-step { flex: 1; text-align: center; padding: 18px 12px; position: relative; border-right: 1px solid var(--gray-100); }
+  .prog-step:last-child { border-right: none; }
+  .prog-arrow { display: flex; align-items: center; justify-content: center; padding: 0 4px; color: var(--accent); font-size: 18px; font-weight: 900; flex-shrink: 0; }
+  .prog-circle { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; margin: 0 auto 10px; color: white; }
+  .prog-step-name { font-size: 12px; font-weight: 800; margin-bottom: 3px; }
+  .prog-step-time { font-size: 11px; color: var(--gray-400); margin-bottom: 8px; }
+  .prog-step-desc { font-size: 11px; color: var(--gray-600); line-height: 1.6; }
+
+  @media (max-width:768px) {
+    .tier-grid{grid-template-columns:1fr} .tier-card{border-right:none;border-bottom:1px solid var(--gray-200)} .tier-card:last-child{border-bottom:none}
+    .pos-grid{grid-template-columns:1fr} .pos-card{border-right:none;border-bottom:1px solid var(--gray-200)} .pos-card:last-child{border-bottom:none}
+    .prog-steps{flex-direction:column} .prog-step{border-right:none;border-bottom:1px solid var(--gray-100)} .prog-step:last-child{border-bottom:none}
+  }
+  @media (max-width:600px) {
+    body{padding-top:44px} .nav{top:44px} .tb-hint{display:none}
+    .market-stats{grid-template-columns:1fr 1fr} .budget-label{width:70px}
+    .summary-table{font-size:12px} .summary-table th,.summary-table td{padding:10px 8px}
+  }
+</style>
+<meta name="x-poe-allow-downloads" content="true"><meta name="x-poe-datastore-behavior" content="server_persisted"></head>
+<body style="padding-top: 0px;">
+
+
+
+
+<!-- HEADER -->
+<div class="header cd" id="sec-header">
+  <div class="header-content">
+    <div class="header-tag">Strategic Market Research</div>
+    <h1>Vale Studio<br><span>SOM Analysis</span></h1>
+    <p>Serviceable Obtainable Market — Thị trường thực tế Vale có thể WIN trong 12–24 tháng tới</p>
+    <div class="header-meta">
+      <div class="header-meta-item cd"><span class="val">$26.65B</span><span class="lbl">Market by 2034</span></div>
+      <div class="header-meta-item cd"><span class="val">19.5%</span><span class="lbl">CAGR Archviz</span></div>
+      <div class="header-meta-item cd"><span class="val">15x</span><span class="lbl">Budget Gap VN → US</span></div>
+      <div class="header-meta-item cd"><span class="val">3 Paths</span><span class="lbl">Positioning Options</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- NAV -->
+<nav class="nav" style="top: 0px;">
+  <div class="nav-inner">
+    <a href="#q1">3 Câu Hỏi</a>
+    <a href="#q2">Lợi Thế</a>
+    <a href="#q-pos">Positioning</a>
+    <a href="#q3">Timezone</a>
+    <a href="#q4">Thị Trường</a>
+    <a href="#q5">Budget</a>
+    <a href="#q6">Service Tiers</a>
+    <a href="#q7">SOM Calc</a>
+    <a href="#q8">Roadmap</a>
+    <a href="#q9">Tổng Kết</a>
+  </div>
+</nav>
+
+<!-- S01 -->
+<div class="section cd" id="q1">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">01</div>
+      <div>
+        <div class="section-title">3 Câu Hỏi Cốt Lõi</div>
+        <div class="section-sub">Framework để xác định SOM thực tế của Vale Studio</div>
+      </div>
+    </div>
+    <div class="question-box cd">
+      <div class="question-box-header">
+        <span class="badge">Framework</span>
+        <span>Câu hỏi định hướng SOM</span>
+      </div>
+      <ul class="question-list">
+        <li class="cd"><span>Vale có lợi thế ở đâu so với các studio khác trên thị trường quốc tế?</span></li>
+        <li class="cd"><span>Timezone nào phù hợp để team Vietnam có thể làm việc hiệu quả?</span></li>
+        <li class="cd"><span>Văn hoá và phong cách thiết kế ở đâu dễ phù hợp nhất để Vale vào thị trường?</span></li>
+      </ul>
+    </div>
+    <div class="insight-dark cd">
+      <strong>⚡ Core Framework</strong>
+      <span>SOM không phải là "Vale có thể phục vụ thị trường nào" — mà là "Vale thực tế sẽ WIN được bao nhiêu trong 12–24 tháng tới, với team và năng lực hiện tại."</span>
+    </div>
+  </div>
+</div>
+
+<!-- S02 -->
+<div class="section cd" id="q2">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">02</div>
+      <div>
+        <div class="section-title">Vale Có Lợi Thế Ở Đâu?</div>
+        <div class="section-sub">Phân tích competitive advantage thực sự của Vale trên thị trường quốc tế</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card card-accent cd"><div class="card-icon">💰</div><h3>Cost–Quality Ratio vượt trội</h3><p>Designer tại Vietnam charge $10–20/giờ so với $40–80 tại các thị trường Tây phương. Studio UK đã outsource cho team VN năm 2025 và cắt giảm 45% chi phí mà không giảm chất lượng.</p></div>
+      <div class="card card-accent cd"><div class="card-icon">🌏</div><h3>Vietnam = Emerging Quality Hub</h3><p>Khác với 5 năm trước, Vietnam hiện được Western client tìm kiếm vì chất lượng, không chỉ vì giá. HCMC và Hà Nội đang là hub cho creative studios với portfolio đạt chuẩn quốc tế.</p></div>
+      
+      <div class="card card-green cd"><div class="card-icon">⚙️</div><h3>AI-Augmented Workflow</h3><p>Vale có thể deliver nhanh hơn đối thủ cùng tier nhờ tích hợp AI tools. Studios nhỏ đang có lợi thế lớn nhất từ AI so với studio lớn — đây là window of opportunity cần tận dụng ngay.</p></div>
+      <div class="card card-blue cd"><div class="card-icon">🤝</div><h3>Vietnamese Diaspora Network</h3><p>Cộng đồng người Việt tại Australia, Mỹ, và châu Âu tạo ra trust bridge tự nhiên vào các architect firm và developer landscape.</p></div>
+      <div class="card card-blue cd"><div class="card-icon">🕐</div><h3>"Overnight Studio" Advantage</h3><p>Với timezone GMT+7, Vale nhận brief từ European client cuối ngày của họ, làm việc qua đêm, và deliver khi client bắt đầu ngày làm việc mới.</p></div>
+    </div>
+    <div class="insight cd" style="margin-top:20px">
+      <strong>🔑 Core Insight #1</strong>
+      <span>Vale không nên định vị là "studio rẻ hơn" — mà là "studio Vietnam-based deliver quality ngang Western standard với turnaround tốt hơn." Lợi thế về giá là bonus, không phải USP chính.</span>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════ -->
+<!-- S03 — POSITIONING STRATEGY (MỚI) -->
+<!-- ══════════════════════════════════════════════ -->
+<div class="section cd" id="q-pos">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">03</div>
+      <div>
+        <div class="section-title">Vale Phải Chọn 1 Trong 3 Positioning</div>
+        <div class="section-sub">Quyết định chiến lược cốt lõi — ảnh hưởng đến mọi thứ Vale làm, từ pricing đến portfolio đến cách tiếp cận client</div>
+      </div>
+    </div>
+
+    <div class="decision-alert cd">
+      <strong>⚠️ Strategic Decision — Phải chọn trước khi làm bất cứ điều gì khác</strong>
+      <p>Không chọn rõ positioning = cạnh tranh ở cả 3 mặt trận cùng lúc = thua ở cả 3. Mỗi positioning đòi hỏi một portfolio khác nhau, một cách pitch khác nhau, và một loại client khác nhau. Vale không thể làm tất cả — ít nhất là không phải ngay bây giờ.</p>
+    </div>
+
+    <div class="pos-grid cd">
+
+      <!-- OPTION A -->
+      <div class="pos-card pos-a cd">
+        <div class="pos-header">
+          <div class="pos-letter">A</div>
+          <div>
+            <div class="pos-name">Execution Studio</div>
+            <div class="pos-verdict verdict-no">✗ Không nên chọn</div>
+          </div>
+        </div>
+        <div class="pos-quote">"Chúng tôi làm đẹp, đúng hạn, đúng brief"</div>
+        <div>
+          <div class="pos-compete">Cạnh tranh bằng:</div>
+          <span class="pos-compete-tag">quality + price + reliability</span>
+        </div>
+        <div class="pos-divider"></div>
+        <div class="pos-rows">
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Dễ scale, dễ hire thêm nhân sự</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Client hiểu ngay bạn offer gì, dễ close deal</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Dễ bị commoditize bởi AI — đây là tier bị disrupt nhanh nhất</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Race to the bottom về pricing với studio Đông Âu, Ấn Độ</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Không có pricing power — client luôn so sánh giá</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- OPTION B -->
+      <div class="pos-card pos-b cd">
+        <div class="pos-header">
+          <div class="pos-letter">B</div>
+          <div>
+            <div class="pos-name">Creative Studio</div>
+            <div class="pos-verdict verdict-maybe">~ Có thể, nhưng khó</div>
+          </div>
+        </div>
+        <div class="pos-quote">"Chúng tôi có POV riêng về visual storytelling"</div>
+        <div>
+          <div class="pos-compete">Cạnh tranh bằng:</div>
+          <span class="pos-compete-tag">creative direction &amp; unique POV</span>
+        </div>
+        <div class="pos-divider"></div>
+        <div class="pos-rows">
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Pricing power cao hơn — client trả tiền cho vision</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Được nhớ đến lâu hơn — "Vale style" trở thành brand</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Khó scale — phụ thuộc vào creative director cụ thể</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Cần 2–3 năm để build được POV nhận diện được bởi market</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Một số client không muốn studio có POV — họ muốn execution</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- OPTION C — RECOMMENDED -->
+      <div class="pos-card pos-c-card cd">
+        <div class="pos-header">
+          <div class="pos-letter">C</div>
+          <div>
+            <div class="pos-name">Strategic Visual Partner</div>
+            <div class="pos-rec-inline">⭐ Vale nên chọn đây</div>
+          </div>
+        </div>
+        <div class="pos-quote">"Chúng tôi giúp bạn sell more, faster"</div>
+        <div>
+          <div class="pos-compete">Cạnh tranh bằng:</div>
+          <span class="pos-compete-tag">business outcome cho client</span>
+        </div>
+        <div class="pos-divider"></div>
+        <div class="pos-rows">
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Highest moat — AI không thể replace strategic thinking</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Mở đường đến Retainer model — revenue ổn định nhất</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-pro">Pro</span>
+            <span class="text">Client coi Vale là investment, không phải cost</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Hardest to build — cần portfolio + case study + credibility</span>
+          </div>
+          <div class="pos-row cd">
+            <span class="badge badge-con">Con</span>
+            <span class="text">Cần 6–12 tháng mới prove được positioning này với Western client</span>
+          </div>
+        </div>
+        <div class="pos-moat-block cd">
+          <div class="pos-moat-label">Tại sao đây là lựa chọn đúng?</div>
+          <div class="pos-moat-text">Positioning C là nơi giao nhau của ba lợi thế Vale đang có: AI workflow (speed), Asian aesthetic intelligence (quality), và overnight delivery (service). Đây là combination không studio nào ở EU hay US dễ dàng replicate.</div>
+        </div>
+      </div>
+
+    </div><!-- end pos-grid -->
+
+    <!-- PROGRESSION PATH -->
+    <div class="pos-progression cd">
+      <h4>📈 Lộ Trình Thực Tế — Vale không cần bắt đầu từ C ngay</h4>
+      <div style="display:flex;align-items:center;gap:0;flex-wrap:wrap">
+        <div class="prog-step cd" style="flex:1;min-width:140px;text-align:center;padding:16px 12px">
+          <div class="prog-circle" style="background:#aaa"><span>A</span></div>
+          <div class="prog-step-name">Execution</div>
+          <div class="prog-step-time">Tháng 1–3</div>
+          <div class="prog-step-desc">Nhận project đầu tiên, build portfolio EU/AU, prove quality</div>
+        </div>
+        <div style="font-size:20px;color:var(--accent);font-weight:900;padding:0 4px;flex-shrink:0">→</div>
+        <div class="prog-step cd" style="flex:1;min-width:140px;text-align:center;padding:16px 12px">
+          <div class="prog-circle" style="background:var(--blue)"><span>A+B</span></div>
+          <div class="prog-step-name">Execution + POV</div>
+          <div class="prog-step-time">Tháng 3–9</div>
+          <div class="prog-step-desc">Thêm creative storytelling layer, upsell từ Tier 1 lên Tier 2–3</div>
+        </div>
+        <div style="font-size:20px;color:var(--accent);font-weight:900;padding:0 4px;flex-shrink:0">→</div>
+        <div class="prog-step cd" style="flex:1;min-width:140px;text-align:center;padding:16px 12px;background:rgba(201,169,110,0.06);border-radius:10px">
+          <div class="prog-circle" style="background:var(--accent)"><span style="color:#0a0a0a">C</span></div>
+          <div class="prog-step-name">Strategic Partner</div>
+          <div class="prog-step-time">Tháng 9–18</div>
+          <div class="prog-step-desc">Pitch như partner, không phải vendor. Propose Retainer model</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="insight-dark cd" style="margin-top:20px">
+      <strong>⚡ Core Insight #2 — Positioning C là đích, không phải điểm xuất phát</strong>
+      <span>Vale có thể bắt đầu ở Positioning A để win project đầu tiên, nhưng mọi thứ Vale làm — portfolio, case study, ngôn ngữ pitch — phải được build hướng đến C. Đừng bị trapped ở A.</span>
+    </div>
+  </div>
+</div>
+
+<!-- S04 (was 03) -->
+<div class="section cd" id="q3">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">04</div>
+      <div>
+        <div class="section-title">Timezone — Team VN Làm Việc Hiệu Quả Với Ai?</div>
+        <div class="section-sub">Vietnam GMT+7 — phân tích overlap thực tế với từng thị trường mục tiêu</div>
+      </div>
+    </div>
+    <div class="tz-grid">
+      <div class="tz-card tz-ideal cd"><div class="tz-label ideal">✅ Lý Tưởng</div><div class="tz-market">UK / Ireland</div><div class="tz-detail">GMT+1 (mùa hè) / GMT+0</div><div class="tz-overlap">Chênh 6–7 tiếng</div><p style="font-size:12px;color:#166534;margin-top:10px;line-height:1.6">Vale sáng sớm = UK cuối giờ chiều. Có 2–3 tiếng overlap thực sự để sync call. Overnight workflow hoạt động hoàn hảo.</p></div>
+      <div class="tz-card tz-ideal cd"><div class="tz-label ideal">✅ Lý Tưởng</div><div class="tz-market">Netherlands / Germany</div><div class="tz-detail">GMT+2 (mùa hè) / GMT+1</div><div class="tz-overlap">Chênh 5–6 tiếng</div><p style="font-size:12px;color:#166534;margin-top:10px;line-height:1.6">Overlap tốt nhất trong toàn bộ EU. Design hubs Amsterdam, Berlin, Copenhagen.</p></div>
+      <div class="tz-card tz-ideal cd"><div class="tz-label ideal">✅ Tốt</div><div class="tz-market">Australia (SYD/MEL)</div><div class="tz-detail">GMT+10/+11</div><div class="tz-overlap">Chênh 3–4 tiếng</div><p style="font-size:12px;color:#166534;margin-top:10px;line-height:1.6">Overlap tự nhiên buổi sáng. Gần nhất về timezone. Bridge tốt sang Western market.</p></div>
+      <div class="tz-card tz-good cd"><div class="tz-label good">🔵 Khả Quản</div><div class="tz-market">USA — East Coast</div><div class="tz-detail">GMT-5 (EST)</div><div class="tz-overlap">Chênh 11–12 tiếng</div><p style="font-size:12px;color:#1e40af;margin-top:10px;line-height:1.6">Async "overnight delivery" là selling point: Vale nhận brief, deliver sáng hôm sau NYC.</p></div>
+      <div class="tz-card tz-good cd"><div class="tz-label good">🔵 Khả Quản</div><div class="tz-market">USA — West Coast</div><div class="tz-detail">GMT-8 (PST)</div><div class="tz-overlap">Chênh 14–15 tiếng</div><p style="font-size:12px;color:#1e40af;margin-top:10px;line-height:1.6">Cần dedicated async protocol rất chặt. Nên tiếp cận sau khi đã có East Coast presence.</p></div>
+      <div class="tz-card tz-hard cd"><div class="tz-label hard">⚠️ Thách Thức</div><div class="tz-market">UAE / Dubai</div><div class="tz-detail">GMT+4</div><div class="tz-overlap">Chênh 3 tiếng</div><p style="font-size:12px;color:#78350f;margin-top:10px;line-height:1.6">Timezone tốt nhưng thách thức về văn hóa làm việc. Budget cao nhất thế giới&nbsp;</p></div>
+    </div>
+    <div class="insight cd" style="margin-top:16px">
+      <strong>🔑 Core Insight #3 — Timezone là lợi thế nếu làm đúng</strong>
+      <span>EU là thị trường có timezone overlap tốt nhất và culture phù hợp nhất. Vale nên build EU presence trước, dùng đó để enter US market sau.</span>
+    </div>
+  </div>
+</div>
+
+<!-- S05 -->
+<div class="section cd" id="q4">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">05</div>
+      <div>
+        <div class="section-title">Phân Tích Từng Thị Trường Mục Tiêu</div>
+        <div class="section-sub">Thứ tự ưu tiên — loại bỏ Singapore, ưu tiên EU và US</div>
+      </div>
+    </div>
+    <div class="market-card cd">
+      <div class="market-card-header priority-1">
+        <div><div class="market-name">🇬🇧 UK &amp; Western Europe</div><div class="market-role">Priority 1 — International Target</div></div>
+        <div class="market-badge"><div class="rank">🥇</div><span class="rank-label">FIRST TARGET</span></div>
+      </div>
+      <div class="market-body">
+        <div class="market-stats">
+          <div class="market-stat cd"><div class="stat-label">Timezone Gap</div><div class="stat-val">5–7 tiếng</div></div>
+          <div class="market-stat cd"><div class="stat-label">Budget/Project</div><div class="stat-val">$25K–$120K</div></div>
+          <div class="market-stat cd"><div class="stat-label">Entry Difficulty</div><div class="stat-val">Medium</div></div>
+          <div class="market-stat cd"><div class="stat-label">Language</div><div class="stat-val">English ✅</div></div>
+        </div>
+        <p class="market-why">UK là gateway hoàn hảo nhất: London có thị trường property development và architecture cực kỳ lớn, với văn hóa outsourcing sâu rễ. Netherlands và Scandinavia có design culture cao cấp — nơi các firm như OMA, BIG, MVRDV hoạt động.</p>
+        <div class="market-tags">
+          <span class="tag tag-green cd">Overnight Workflow ✓</span>
+          <span class="tag tag-green cd">English Speaking ✓</span>
+          <span class="tag tag-green cd">Outsource Culture ✓</span>
+          <span class="tag tag-blue cd">Entry: Boutique Arch Firm</span>
+        </div>
+      </div>
+    </div>
+    <div class="market-card cd">
+      <div class="market-card-header priority-2">
+        <div><div class="market-name">🇺🇸 United States (NYC / Miami)</div><div class="market-role">Priority 2 — Scale-Up Target</div></div>
+        <div class="market-badge"><div class="rank">🥈</div><span class="rank-label">SCALE TARGET</span></div>
+      </div>
+      <div class="market-body">
+        <div class="market-stats">
+          <div class="market-stat cd"><div class="stat-label">Timezone Gap</div><div class="stat-val">11–15 tiếng</div></div>
+          <div class="market-stat cd"><div class="stat-label">Budget/Project</div><div class="stat-val">$40K–$200K+</div></div>
+          <div class="market-stat cd"><div class="stat-label">Entry Difficulty</div><div class="stat-val">High</div></div>
+          <div class="market-stat cd"><div class="stat-label">Language</div><div class="stat-val">English ✅</div></div>
+        </div>
+        <p class="market-why">Thị trường lớn nhất và rewarding nhất thế giới. Client Mỹ không ngại outsource nếu quality match. Đây là lý do phải vào EU trước để build proof of concept.</p>
+        <div class="market-tags">
+          <span class="tag tag-green cd">Highest Budget ✓</span>
+          <span class="tag tag-red cd">Timezone Challenging ✗</span>
+          <span class="tag tag-yellow cd">Timeline: Year 2+</span>
+        </div>
+      </div>
+    </div>
+    <div class="market-card cd">
+      <div class="market-card-header priority-3">
+        <div><div class="market-name">🇦🇺 Australia</div><div class="market-role">Secondary / Bridge Market</div></div>
+        <div class="market-badge"><div class="rank">🥉</div><span class="rank-label">BRIDGE MKT</span></div>
+      </div>
+      <div class="market-body">
+        <div class="market-stats">
+          <div class="market-stat cd"><div class="stat-label">Timezone Gap</div><div class="stat-val">3–4 tiếng</div></div>
+          <div class="market-stat cd"><div class="stat-label">Budget/Project</div><div class="stat-val">$15K–$60K</div></div>
+          <div class="market-stat cd"><div class="stat-label">Entry Difficulty</div><div class="stat-val">Medium-Low</div></div>
+          <div class="market-stat cd"><div class="stat-label">Diaspora</div><div class="stat-val">Strong ✅</div></div>
+        </div>
+        <p class="market-why">Volume lớn, budget thực, và Vietnamese diaspora là trust bridge. Vị trí opportunistic — nên nhận khi có lead, không proactive targeting như EU/US.</p>
+        <div class="market-tags">
+          <span class="tag tag-green cd">Best Timezone ✓</span>
+          <span class="tag tag-green cd">Vietnamese Network ✓</span>
+          <span class="tag tag-yellow cd">Nhận khi có Warm Lead</span>
+        </div>
+      </div>
+    </div>
+    <div class="market-card cd">
+      <div class="market-card-header priority-5">
+        <div><div class="market-name">🇸🇬 Singapore</div><div class="market-role">Không Ưu Tiên — Chỉ Nhận Referral</div></div>
+        <div class="market-badge"><div class="rank">⛔</div><span class="rank-label">AVOID PROACTIVE</span></div>
+      </div>
+      <div class="market-body">
+        <p class="market-why">Singapore là city-state với ~730 km² — volume bị giới hạn bởi địa lý. Market bị flood bởi studio từ Vietnam, Malaysia, Philippines → race to the bottom về pricing.</p>
+        <div class="market-tags">
+          <span class="tag tag-red cd">Giá Thấp ✗</span>
+          <span class="tag tag-red cd">Overcrowded ✗</span>
+          <span class="tag tag-yellow cd">Chỉ nhận Warm Referral</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- S06 -->
+<div class="section cd" id="q5">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">06</div>
+      <div>
+        <div class="section-title">Budget Thực Tế Theo Thị Trường</div>
+        <div class="section-sub">Typical CGI package — từ basic still renders đến full pre-sale campaign</div>
+      </div>
+    </div>
+    <div style="background:white;border-radius:14px;padding:24px;border:1px solid var(--gray-200)" class="cd">
+      <div style="margin-bottom:20px"><div style="font-size:18px;font-weight:800">Chênh lệch VN → US: <span style="color:var(--accent)">lên đến 15–20x</span></div></div>
+      <div class="budget-row cd"><div class="budget-label">🇻🇳 Vietnam</div><div class="budget-bar-wrap"><div class="budget-bar bar-vn">$3K</div></div><div class="budget-val">$3K–$10K</div></div>
+      <div class="budget-row cd"><div class="budget-label">🇸🇬 Singapore</div><div class="budget-bar-wrap"><div class="budget-bar bar-sg">$5K</div></div><div class="budget-val">$5K–$20K</div></div>
+      <div class="budget-row cd"><div class="budget-label">🇦🇺 Australia</div><div class="budget-bar-wrap"><div class="budget-bar bar-au">$15K</div></div><div class="budget-val">$15K–$60K</div></div>
+      <div class="budget-row cd"><div class="budget-label">🇬🇧 Europe</div><div class="budget-bar-wrap"><div class="budget-bar bar-eu">$25K</div></div><div class="budget-val">$25K–$120K</div></div>
+      <div class="budget-row cd"><div class="budget-label">🇺🇸 USA</div><div class="budget-bar-wrap"><div class="budget-bar bar-us">$40K–$200K+</div></div><div class="budget-val">$40K–$200K+</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- S07 — SERVICE TIERS -->
+<div class="section cd" id="q6">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">07</div>
+      <div>
+        <div class="section-title">Service Portfolio — Bán Gì &amp; AI Làm Gì?</div>
+        <div class="section-sub">4 service tier của Vale — từ entry project đến strategic retainer, kèm vai trò AI trong từng tier</div>
+      </div>
+    </div>
+    <div class="tier-grid cd">
+      <div class="tier-card cd">
+        <div class="tier-header"><div class="tier-icon">📐</div><span class="tier-badge tier-starter">TIER 1 · CORE</span></div>
+        <div class="tier-name">Premium Still Renders</div>
+        <div class="tier-desc">Photorealistic hero shots — entry point phổ biến nhất, dễ scope, dễ close. Luôn cần, baseline revenue.</div>
+        <div class="tier-price">$3K–$15K <span>/ package</span></div>
+        <div class="tier-divider"></div>
+        <ul class="tier-includes">
+          <li class="cd"><span>5–10 exterior &amp; interior hero shots</span></li>
+          <li class="cd"><span>Basic post-production &amp; compositing</span></li>
+          <li class="cd"><span>2 vòng revision included</span></li>
+          <li class="cd"><span>Delivery: 7–10 ngày làm việc</span></li>
+        </ul>
+        <div class="tier-ai-block">
+          <div class="tier-ai-label">AI Role — AI-assisted quality</div>
+          <div class="tier-ai-desc">AI concept sketching, lighting mood, AI upscaling 4K. Tiết kiệm ~30% thời gian pre-production.</div>
+        </div>
+        <div class="tier-markets">
+          <span class="tag tag-yellow">Vietnam</span>
+          <span class="tag tag-green">Australia</span>
+          <span class="tag tag-blue">EU Entry</span>
+        </div>
+      </div>
+      <div class="tier-card tier-highlight cd">
+        <div class="tier-header"><div class="tier-icon">🎬</div><span class="tier-badge tier-growth">TIER 2 · GROWTH</span></div>
+        <div class="tier-name">Cinematic Animation + Storytelling</div>
+        <div class="tier-desc">Narrative-driven video, không chỉ "fly-through" — standard deliverable của mọi pre-sale campaign tầm trung.</div>
+        <div class="tier-price">$15K–$50K <span>/ project</span></div>
+        <div class="tier-divider"></div>
+        <ul class="tier-includes">
+          <li class="cd"><span>60–180 giây cinematic animation</span></li>
+          <li class="cd"><span>Voiceover &amp; sound design</span></li>
+          <li class="cd"><span>Storyboard &amp; shot planning</span></li>
+          <li class="cd"><span>Delivery: 3–4 tuần</span></li>
+        </ul>
+        <div class="tier-ai-block">
+          <div class="tier-ai-label">AI Role — AI speed-up</div>
+          <div class="tier-ai-desc">AI camera path, motion curve, scene enhancement. Giảm 40% thời gian post — ROI AI cao nhất.</div>
+        </div>
+        <div class="tier-markets">
+          <span class="tag tag-green">Australia ✓</span>
+          <span class="tag tag-blue">UK ✓</span>
+          <span class="tag tag-green">EU ✓</span>
+        </div>
+      </div>
+      <div class="tier-card tier-highlight cd">
+        <div class="tier-header"><div class="tier-icon">🏛️</div><span class="tier-badge tier-premium">TIER 3 · PREMIUM</span></div>
+        <div class="tier-name">Interactive Experience / RT Visualization</div>
+        <div class="tier-desc">Unreal Engine, client-interactive — cho Investor decks, sales center. Ticket size cao nhất.</div>
+        <div class="tier-price">$40K–$120K <span>/ campaign</span></div>
+        <div class="tier-divider"></div>
+        <ul class="tier-includes">
+          <li class="cd"><span>Hero stills + animation package</span></li>
+          <li class="cd"><span>Virtual tour 360° interactive</span></li>
+          <li class="cd"><span>Social media asset suite</span></li>
+          <li class="cd"><span>Delivery: 6–8 tuần, milestone-based</span></li>
+        </ul>
+        <div class="tier-ai-block">
+          <div class="tier-ai-label">AI Role — AI + Real-time</div>
+          <div class="tier-ai-desc">AI xuyên suốt toàn bộ pipeline. Vale deliver campaign này với team nhỏ hơn 50% so với không dùng AI.</div>
+        </div>
+        <div class="tier-markets">
+          <span class="tag tag-blue">UK ✓</span>
+          <span class="tag tag-blue">EU ✓</span>
+          <span class="tag tag-green">USA Year 2</span>
+        </div>
+      </div>
+      <div class="tier-card tier-dark cd">
+        <div class="tier-header"><div class="tier-icon">🤝</div><span class="tier-badge tier-enterprise">TIER 4 · FUTURE</span></div>
+        <div class="tier-name">Pre-sale Digital Experience</div>
+        <div class="tier-desc">VR 360° + interactive customization — Developer flagship. Retainer-based strategic partnership.</div>
+        <div class="tier-price">$8K–$20K <span>/ tháng retainer</span></div>
+        <div class="tier-divider"></div>
+        <ul class="tier-includes">
+          <li class="cd"><span>Dedicated creative bandwidth hàng tháng</span></li>
+          <li class="cd"><span>Priority turnaround &amp; revision SLA</span></li>
+          <li class="cd"><span>Quarterly strategy session</span></li>
+          <li class="cd"><span>Scalable capacity theo project pipeline</span></li>
+        </ul>
+        <div class="tier-ai-block">
+          <div class="tier-ai-label">AI Role — AI + Digital Twin</div>
+          <div class="tier-ai-desc">AI workflow automation toàn bộ. Vale manage nhiều retainer client đồng thời mà không tăng headcount.</div>
+        </div>
+        <div class="tier-markets">
+          <span class="tag tag-blue">EU Developer</span>
+          <span class="tag tag-blue">US Agency</span>
+          <span class="tag tag-yellow">Year 2+ Target</span>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:28px" class="cd">
+      <h3 style="font-size:15px;font-weight:800;margin-bottom:12px">⚡ Ma Trận AI Impact Theo Service Tier</h3>
+      <div style="overflow-x:auto;border-radius:12px;border:1px solid var(--gray-200);overflow:hidden">
+        <table class="ai-matrix">
+          <thead><tr><th>Service Tier</th><th>AI Tool Chính</th><th>Thời Gian Tiết Kiệm</th><th>AI Impact</th><th>Margin Improvement</th></tr></thead>
+          <tbody>
+            <tr class="cd"><td><strong>Premium Still Renders</strong></td><td>Midjourney · Topaz</td><td><div class="speed-bar"><div class="speed-dots"><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot"></div><div class="speed-dot"></div></div><span style="font-size:12px;font-weight:700">~30%</span></div></td><td><span class="ai-impact ai-med">🔵 Medium</span></td><td style="font-weight:700;color:var(--green)">+15–20%</td></tr>
+            <tr class="cd"><td><strong>Cinematic Animation</strong></td><td>Runway · ElevenLabs · Topaz Video</td><td><div class="speed-bar"><div class="speed-dots"><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot"></div></div><span style="font-size:12px;font-weight:700">~40%</span></div></td><td><span class="ai-impact ai-high">🟢 High</span></td><td style="font-weight:700;color:var(--green)">+25–35%</td></tr>
+            <tr class="cd"><td><strong>Interactive / RT Experience</strong></td><td>Full AI stack · Automated batch</td><td><div class="speed-bar"><div class="speed-dots"><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div></div><span style="font-size:12px;font-weight:700">~50%</span></div></td><td><span class="ai-impact ai-high">🟢 Very High</span></td><td style="font-weight:700;color:var(--green)">+30–40%</td></tr>
+            <tr class="cd"><td><strong>Digital Experience Retainer</strong></td><td>Custom AI pipeline · Auto-checks</td><td><div class="speed-bar"><div class="speed-dots"><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div><div class="speed-dot on"></div></div><span style="font-size:12px;font-weight:700">~55%</span></div></td><td><span class="ai-impact ai-high">🟢 Very High</span></td><td style="font-weight:700;color:var(--green)">+35–50%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="insight-dark cd" style="margin-top:20px">
+      <strong>⚡ Core Insight #4 — Positioning C + Tier 4 là đích đến</strong>
+      <span>Khi Vale đạt Positioning C (Strategic Visual Partner) và Tier 4 (Retainer), đây là nơi Vale có margin cao nhất, moat sâu nhất, và ít bị AI disrupt nhất. Đây là lý do mọi quyết định hôm nay phải hướng về đó.</span>
+    </div>
+  </div>
+</div>
+
+<!-- S08 — SOM CALC -->
+<div class="section cd" id="q7">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">08</div>
+      <div>
+        <div class="section-title">SOM — Tính Toán Thực Tế</div>
+        <div class="section-sub">Con số Vale thực tế có thể win trong Year 1 và Year 2</div>
+      </div>
+    </div>
+    <div class="calc-box cd">
+      <h3>📐 Công Thức SOM</h3>
+      <div class="calc-formula">SOM = Projects/tháng × Avg Ticket Size × 12 tháng × Utilization Rate (70%)</div>
+      <div class="calc-row cd"><span class="calc-name">🟡 Year 1 — Conservative (EU entry, 3–4 projects/tháng)</span><span class="calc-val green">~$340K–$400K/năm</span></div>
+      <div class="calc-row cd"><span class="calc-name">🟢 Year 1 — Optimistic (EU traction, 5–6 projects/tháng)</span><span class="calc-val green">~$600K–$750K/năm</span></div>
+      <div class="calc-row cd"><span class="calc-name">🔵 Year 2 — EU + US + Retainer scaling</span><span class="calc-val green">~$1.2M–$1.7M/năm</span></div>
+      <div class="calc-row cd" style="border-top:1px solid rgba(255,255,255,0.15);margin-top:8px;padding-top:16px">
+        <span class="calc-name" style="font-weight:700;color:white">🎯 Target Realistic SOM (Year 1)</span>
+        <span class="calc-val accent">$400K–$600K</span>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top:20px">
+      <div style="background:white;border:1px solid var(--gray-200);border-radius:14px;padding:22px" class="cd">
+        <h3 style="font-size:14px;font-weight:800;margin-bottom:16px;color:var(--green)">✅ Biến số thúc đẩy SOM tăng</h3>
+        <ul style="list-style:none">
+          <li class="cd" style="padding:8px 0;border-bottom:1px solid var(--gray-100);font-size:13px;display:flex;gap:10px"><span style="color:var(--green);font-weight:700;flex-shrink:0">↑</span><span>Xây được 1–2 case study từ EU client trong 6 tháng đầu</span></li>
+          <li class="cd" style="padding:8px 0;border-bottom:1px solid var(--gray-100);font-size:13px;display:flex;gap:10px"><span style="color:var(--green);font-weight:700;flex-shrink:0">↑</span><span>Tích hợp AI workflow → tăng capacity không cần tăng team</span></li>
+          <li class="cd" style="padding:8px 0;border-bottom:1px solid var(--gray-100);font-size:13px;display:flex;gap:10px"><span style="color:var(--green);font-weight:700;flex-shrink:0">↑</span><span>Convert 1 project client thành Retainer partner (Tier 4)</span></li>
+          <li class="cd" style="padding:8px 0;font-size:13px;display:flex;gap:10px"><span style="color:var(--green);font-weight:700;flex-shrink:0">↑</span><span>Package services với fixed scope thay vì hourly rate</span></li>
+        </ul>
+      </div>
+      <div style="background:white;border:1px solid var(--gray-200);border-radius:14px;padding:22px" class="cd">
+        <h3 style="font-size:14px;font-weight:800;margin-bottom:16px;color:var(--red)">⚠️ Biến số kéo SOM xuống</h3>
+        <ul style="list-style:none">
+          <li class="cd" style="padding:8px 0;border-bottom:1px solid var(--gray-100);font-size:13px;display:flex;gap:10px"><span style="color:var(--red);font-weight:700;flex-shrink:0">↓</span><span>Stuck ở Positioning A — compete bằng giá, không phải value</span></li>
+          <li class="cd" style="padding:8px 0;border-bottom:1px solid var(--gray-100);font-size:13px;display:flex;gap:10px"><span style="color:var(--red);font-weight:700;flex-shrink:0">↓</span><span>Portfolio không match Western aesthetic → bị reject vòng đầu</span></li>
+          <li class="cd" style="padding:8px 0;border-bottom:1px solid var(--gray-100);font-size:13px;display:flex;gap:10px"><span style="color:var(--red);font-weight:700;flex-shrink:0">↓</span><span>Stuck ở Tier 1 — không upsell lên Tier 2–3–4</span></li>
+          <li class="cd" style="padding:8px 0;font-size:13px;display:flex;gap:10px"><span style="color:var(--red);font-weight:700;flex-shrink:0">↓</span><span>Tấn công quá nhiều thị trường cùng lúc → không đủ depth ở đâu</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- S09 — ROADMAP -->
+<div class="section cd" id="q8">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">09</div>
+      <div>
+        <div class="section-title">Go-To-Market Roadmap</div>
+        <div class="section-sub">Từ Positioning A → C — 3 giai đoạn để Vale penetrate EU/US market</div>
+      </div>
+    </div>
+    <div class="roadmap">
+      <div class="roadmap-item cd">
+        <div class="roadmap-phase">Giai Đoạn 1 — Tháng 1–6 · Positioning A</div>
+        <div class="roadmap-title">BUILD CREDIBILITY — Xây nền tảng để Western client tin</div>
+        <ul class="roadmap-items">
+          <li class="cd"><span>Tái cấu trúc portfolio theo Western aesthetic: UK luxury residential, Amsterdam design-forward.</span></li>
+          <li class="cd"><span>Viết 3 case study tiếng Anh theo format "Problem → Solution → Outcome."</span></li>
+          <li class="cd"><span>Build presence trên Behance, Architizer, LinkedIn với positioning "Strategic Visual Partner."</span></li>
+          <li class="cd"><span>Setup AI workflow để tăng capacity và delivery speed — đây là competitive edge giai đoạn đầu.</span></li>
+        </ul>
+      </div>
+      <div class="roadmap-item cd">
+        <div class="roadmap-phase">Giai Đoạn 2 — Tháng 6–12 · Positioning A→B</div>
+        <div class="roadmap-title">FIRST WESTERN CLIENT — 1–2 EU case study làm social proof</div>
+        <ul class="roadmap-items">
+          <li class="cd"><span>Target boutique architecture firm tại London và Amsterdam qua LinkedIn outreach.</span></li>
+          <li class="cd"><span>Offer "pilot project" ở Tier 1–2 để reduce risk cho client lần đầu, sau đó upsell Tier 3.</span></li>
+          <li class="cd"><span>Bắt đầu thêm creative POV layer vào pitch — "đây là cách chúng tôi nghĩ về visual storytelling của bạn."</span></li>
+          <li class="cd"><span>Revenue target: $80K–$150K từ EU + opportunistic AU.</span></li>
+        </ul>
+      </div>
+      <div class="roadmap-item cd">
+        <div class="roadmap-phase">Giai Đoạn 3 — Năm 2 · Positioning C</div>
+        <div class="roadmap-title">US MARKET + RETAINER — Scale revenue, become Strategic Partner</div>
+        <ul class="roadmap-items">
+          <li class="cd"><span>Dùng EU case study để tiếp cận NYC/Miami boutique firm và marketing agency.</span></li>
+          <li class="cd"><span>Convert ít nhất 1 EU client thành Retainer (Tier 4) — revenue anchor ổn định nhất.</span></li>
+          <li class="cd"><span>Pitch như "Strategic Visual Partner" — không phải vendor, không phải studio — mà là business growth partner.</span></li>
+          <li class="cd"><span>Revenue target Year 2: $600K–$1M+ từ EU + US + Retainer combined.</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="do-dont" style="margin-top:16px">
+      <div class="do-box cd">
+        <h4>✓ NÊN LÀM</h4>
+        <ul>
+          <li class="cd"><span>Hướng về Positioning C ngay từ đầu — dù bắt đầu ở A</span></li>
+          <li class="cd"><span>Leverage AI như competitive advantage ("Deliver 3x nhanh hơn")</span></li>
+          <li class="cd"><span>Upsell từ Tier 1 → 2 → 3 → 4 trong cùng client</span></li>
+          <li class="cd"><span>Build EU trước, dùng đó làm social proof để vào US</span></li>
+        </ul>
+      </div>
+      <div class="dont-box cd">
+        <h4>✗ KHÔNG NÊN LÀM</h4>
+        <ul>
+          <li class="cd"><span>Trapped mãi ở Positioning A — compete bằng giá</span></li>
+          <li class="cd"><span>Tấn công Singapore chủ động — overcrowded, giá thấp</span></li>
+          <li class="cd"><span>Stuck ở Tier 1 mà không push upsell</span></li>
+          <li class="cd"><span>Mở rộng US trước khi có ít nhất 1 EU case study</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- S10 — TỔNG KẾT -->
+<div class="section cd" id="q9">
+  <div class="container">
+    <div class="section-header">
+      <div class="section-number">10</div>
+      <div>
+        <div class="section-title">Tổng Kết — Bảng Ưu Tiên Thị Trường</div>
+        <div class="section-sub">Market priority matrix cuối cùng cho Vale Studio</div>
+      </div>
+    </div>
+    <div style="overflow-x:auto;border-radius:14px;border:1px solid var(--gray-200);overflow:hidden" class="cd">
+      <table class="summary-table">
+        <thead><tr><th>Rank</th><th>Thị Trường</th><th>Vai Trò</th><th>Timeline</th><th>Budget</th><th>Cách Vào</th></tr></thead>
+        <tbody>
+          <tr class="cd"><td><div class="rank-cell r1">1</div></td><td><strong>🇬🇧 UK &amp; W. Europe</strong></td><td><span class="tag tag-green">Primary</span></td><td><br></td><td>$25K–$120K</td><td>LinkedIn → Boutique</td></tr>
+          <tr class="cd"><td><div class="rank-cell r2">2</div></td><td><strong>🇺🇸 USA (NYC/Miami)</strong></td><td><span class="tag tag-blue">Scale-Up</span></td><td><br></td><td>$40K–$200K+</td><td>EU Referral → East Coast</td></tr>
+          <tr class="cd"><td><div class="rank-cell r3">3</div></td><td><strong>🇦🇺 Australia</strong></td><td><span class="tag tag-yellow">Bridge</span></td><td>Opportunistic</td><td>$15K–$60K</td><td>VN Network (Warm)</td></tr>
+          <tr class="cd"><td><div class="rank-cell r4">4</div></td><td><strong>🇻🇳 Vietnam</strong></td><td><span class="tag tag-yellow">Cashflow</span></td><td>Minimum</td><td>$3K–$10K</td><td>Duy trì tối thiểu</td></tr>
+          <tr class="cd"><td><div class="rank-cell r5">5</div></td><td><strong>🇸🇬 Singapore</strong></td><td><span class="tag tag-red">Không ưu tiên</span></td><td>Không proactive</td><td>$5K–$20K</td><td>Warm Referral only</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div style="margin-top:32px">
+      <h3 style="font-size:16px;font-weight:800;margin-bottom:16px">⚡ Core Insights Tổng Hợp</h3>
+      <div class="grid-2">
+        <div class="insight-dark cd" style="margin:0;border-radius:12px"><strong>#1 — Thị trường đang TẠO RA thị phần mới</strong><span>CAGR 19.5% — Vale không cần cướp client từ đối thủ. Thị trường đang mở rộng nhanh hơn supply.</span></div>
+        <div class="insight-dark cd" style="margin:0;border-radius:12px"><strong>#2 — Positioning C là đích, không phải điểm xuất phát</strong><span>Bắt đầu ở A để win project đầu tiên, nhưng mọi thứ phải được build hướng đến "Strategic Visual Partner."</span></div>
+        <div class="insight-dark cd" style="margin:0;border-radius:12px"><strong>#3 — AI là multiplier, không phải mối đe dọa</strong><span>AI compress phần "render cơ bản." Vale dùng AI để deliver nhiều hơn — charge cho value, không charge cho giờ.</span></div>
+        <div class="insight-dark cd" style="margin:0;border-radius:12px"><strong>#4 — EU trước, US sau — sequence đúng</strong><span>EU case study có credibility cao với US client. Đừng skip bước này.</span></div>
+        <div class="insight-dark cd" style="margin:0;border-radius:12px"><strong>#5 — Tier 4 Retainer là revenue anchor</strong><span>Mọi project đều nên có path upsell rõ ràng từ Tier 1 → 4. Retainer = highest margin + highest stability.</span></div>
+        <div class="insight-dark cd" style="margin:0;border-radius:12px"><strong>#6 — Studio vs. Company — quyết định ngay</strong><span>Positioning C chỉ accessible nếu Vale operate như company, không như studio. Quyết định này ảnh hưởng đến mọi thứ.</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="footer cd">
+  <span>Prepared for Vale Studio — Strategic SOM Analysis · Research cutoff: March 2026</span>
+</div>
+
+
+
+
+</body></html>
